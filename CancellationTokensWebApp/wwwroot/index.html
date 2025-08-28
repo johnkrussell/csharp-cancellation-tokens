@@ -1,0 +1,210 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <title>CancellationToken Demos</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+        :root {
+            --purple: #512BD4;
+            --red: #c0392b;
+            --muted: #666;
+        }
+
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+            margin: 1rem;
+            color: #111;
+        }
+
+        h1 {
+            margin-bottom: .75rem;
+        }
+
+        h2 {
+            margin: .75rem 0 .5rem;
+            font-size: 1rem;
+        }
+
+        .section {
+            border: 1px solid #eee;
+            border-radius: 6px;
+            padding: .5rem .75rem;
+            margin-bottom: .75rem;
+        }
+
+        .row {
+            display: flex;
+            gap: .5rem;
+            flex-wrap: wrap;
+            margin: .25rem 0;
+        }
+
+        button {
+            padding: .35rem .65rem;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: .85rem;
+            background: var(--purple);
+            color: #fff;
+        }
+
+            button.cancel {
+                background: var(--red);
+            }
+
+            button:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+
+        pre {
+            background: #f6f8fa;
+            border: 1px solid #e5e7eb;
+            padding: .5rem;
+            border-radius: 6px;
+            white-space: pre-wrap;
+            word-break: break-word;
+            max-height: 220px;
+            overflow: auto;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+            font-size: .85rem;
+            display: none; /* hidden until used */
+        }
+
+        .muted {
+            color: var(--muted);
+            font-size: .8rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>CancellationToken Demos</h1>
+
+    <div class="section" id="sec-slow">
+        <h2>Slow Non-Cancellable & Cancellable Requests</h2>
+        <div class="row">
+            <button onclick="callCancelable('/slow','sec-slow')">/slow</button>
+            <button onclick="callCancelable('/slow-cancel','sec-slow')">/slow-cancel</button>
+            <button class="cancel" onclick="cancelSection('sec-slow')" disabled>Cancel</button>
+        </div>
+        <pre id="out-sec-slow"></pre>
+    </div>
+
+    <div class="section" id="sec-stream">
+        <h2>Manual Response Streaming</h2>
+        <div class="row">
+            <button onclick="startStream('sec-stream')">Start /ticks</button>
+            <button class="cancel" onclick="cancelSection('sec-stream')" disabled>Cancel</button>
+        </div>
+        <pre id="out-sec-stream"></pre>
+    </div>
+
+    <div class="section" id="sec-parallel">
+        <h2>Parallel Work & Composition</h2>
+        <div class="row">
+            <button onclick="callCancelable('/parallel','sec-parallel')">/parallel</button>
+            <button onclick="callCancelable('/compose','sec-parallel')">/compose</button>
+            <button class="cancel" onclick="cancelSection('sec-parallel')" disabled>Cancel</button>
+        </div>
+        <pre id="out-sec-parallel"></pre>
+    </div>
+
+    <div class="section" id="sec-upload">
+        <h2>Upload</h2>
+        <p>This is throttled - use a file 1MB or smaller</p>
+        <div class="row">
+            <input type="file" id="fileInput" />
+            <button onclick="upload('sec-upload')">Upload</button>
+            <button class="cancel" onclick="cancelSection('sec-upload')" disabled>Cancel</button>
+        </div>
+        <pre id="out-sec-upload"></pre>
+    </div>
+
+    <script>
+        const controllers = {};
+
+        function setOutput(section, text, append = false) {
+            const el = document.getElementById('out-' + section);
+            if (!append) el.textContent = "";
+            el.style.display = "block"; // show when first written
+            el.textContent = append ? (el.textContent + text) : text;
+            el.scrollTop = el.scrollHeight;
+        }
+
+        function setCancelEnabled(section, enabled) {
+            const btn = document.querySelector(`#${section} .cancel`);
+            if (btn) btn.disabled = !enabled;
+        }
+
+        function startRequest(section, label) {
+            cancelSection(section); // abort any previous
+            controllers[section] = new AbortController();
+            setOutput(section, `Calling ${label}...\n`);
+            setCancelEnabled(section, true);
+        }
+
+        function endRequest(section, msg) {
+            if (msg) setOutput(section, msg, true);
+            delete controllers[section];
+            setCancelEnabled(section, false);
+        }
+
+        function cancelSection(section) {
+            if (controllers[section]) {
+                controllers[section].abort();
+                delete controllers[section];
+                setOutput(section, "Cancelled by user.\n", true);
+                setCancelEnabled(section, false);
+            }
+        }
+
+        async function callCancelable(endpoint, section) {
+            startRequest(section, endpoint);
+            try {
+                const res = await fetch(endpoint, { signal: controllers[section].signal });
+                const text = await res.text();
+                setOutput(section, `${res.status} ${res.statusText}\n\n${text}`);
+            } catch (err) {
+                setOutput(section, err.name === 'AbortError' ? "Aborted by user." : "Error: " + err);
+            } finally {
+                endRequest(section);
+            }
+        }
+
+        async function startStream(section) {
+            startRequest(section, '/ticks');
+            try {
+                const res = await fetch('/ticks', { signal: controllers[section].signal });
+                if (!res.body) { setOutput(section, "Streaming not supported"); return endRequest(section); }
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    setOutput(section, decoder.decode(value, { stream: true }), true);
+                }
+            } catch (err) {
+                setOutput(section, err.name === 'AbortError' ? "Stream aborted by user." : "Stream error: " + err, true);
+            } finally {
+                endRequest(section);
+            }
+        }
+
+        async function upload(section) {
+            const file = document.getElementById('fileInput').files[0];
+            if (!file) return alert("Select a file first");
+            startRequest(section, '/upload');
+            try {
+                const res = await fetch('/upload', { method: 'POST', body: file, signal: controllers[section].signal });
+                setOutput(section, `${res.status} ${res.statusText}\n\n${await res.text()}`);
+            } catch (err) {
+                setOutput(section, err.name === 'AbortError' ? "Upload aborted." : "Upload error: " + err);
+            } finally {
+                endRequest(section);
+            }
+        }
+    </script>
+</body>
+</html>
