@@ -1,13 +1,13 @@
 # C# Cancellation Tokens - In-Depth Demos with ASP.NET Core
 
 This repository contains the runnable demos that accompany my blog post:  
-👉 [**C# Cancellation Tokens In-Depth: Complete Guide with ASP.NET Core Examples**](https://jkrussell.dev/csharp-cancellation-tokens)  
+[**C# Cancellation Tokens In-Depth: Complete Guide with ASP.NET Core Examples**](https://jkrussell.dev/csharp-cancellation-tokens)  
 
 It shows practical, working examples of how to use `CancellationToken` in C# and ASP.NET Core applications.
 
 ---
 
-## 🚀 Demos Included
+## Demos Included
 
 Each demo is available as a minimal API endpoint (`Program.cs`) with a matching front-end page (`wwwroot/index.html`).
 
